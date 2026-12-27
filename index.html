@@ -1017,7 +1017,7 @@ function renderServers(){
   serverUsers.forEach(function(u,i){
     total+=u;var n=i+1;
     var o=document.createElement("option");o.value=n;
-    o.textContent=t("serverWord")+" "+n+" — ● "+t("online")+" ("+t("preview")+") · "+fmt(u)+" "+t("usersWord");
+    o.textContent=t("serverWord")+" "+n+" — ● "+t("online")+" · "+fmt(u)+" "+t("usersWord");
     if(n===selectedServer)o.selected=true;
     sel.appendChild(o);
     var b=document.createElement("button");b.type="button";
@@ -1027,7 +1027,7 @@ function renderServers(){
     list.appendChild(b);
   });
   $("#totalUsers").textContent=fmt(total);
-  $("#kvSessions").textContent=fmt(total);
+  var _kv=$("#kvSessions");if(_kv)_kv.textContent=fmt(total);
   $("#statSessions").textContent=fmt(total);
   $("#codeSrv").textContent=selectedServer;
 }
