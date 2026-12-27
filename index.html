@@ -777,7 +777,17 @@ html[dir="rtl"] .langSel{padding:7px 9px 7px 24px;background-position:left 8px c
     </div>
     <div class="card pad reveal">
       <h3 style="letter-spacing:.4px;font-size:17px;margin-bottom:14px" data-i18n="readyMsg">💬 Tayyar message</h3>
-      <div class="orderMsg" id="orderMsg"></div>
+      <div class="orderMsg" id="orderMsg">Assalam-o-Alaikum Dev Ahmad bro! 👋
+
+Mujhe apna WhatsApp bot banwana hai — BUNTY-MD type ka.
+
+🤖 Bot ka naam: MERA-MD
+✨ Features:
+• (features choose karo)
+
+Price aur time bata dein. Advance ready hai, demo pehle dekhna hai.
+
+🌿 Shukriya!</div>
       <div class="orderBtns">
         <button class="btn primary" id="copyOrder" type="button" data-i18n="copyMsg">📋 Copy Message</button>
         <a class="btn pink" href="https://whatsapp.com/channel/0029Vb8w02T7NoZxViyko72v" target="_blank" rel="noopener" data-i18n="contactChannel">📢 Channel se Rabta</a>
@@ -1226,7 +1236,7 @@ CATS.forEach(function(cat,ci){
     '<span class="chips">'+cat.commands.slice(0,6).map(function(c){return '<span class="chip">'+c+"</span>"}).join("")+"</span>";
   card.addEventListener("click",function(){
     setCat(ci);
-    document.getElementById("explorer").scrollIntoView({behavior:"smooth",block:"center"});
+    
   });
   catGrid.appendChild(card);
 });
@@ -1281,7 +1291,7 @@ $("#cmdSearch").addEventListener("input",function(e){
 document.addEventListener("keydown",function(e){
   if(e.key==="/"&&!/input|textarea|select/i.test(document.activeElement.tagName)){
     e.preventDefault();
-    document.getElementById("explorer").scrollIntoView({behavior:"smooth",block:"center"});
+    
     setTimeout(function(){$("#cmdSearch").focus()},450);
   }
 });
@@ -1458,6 +1468,21 @@ body{padding-bottom:110px!important}
 <script>
 setTimeout(function(){var el=document.getElementById('kvSessions');if(el&&(!el.textContent||el.textContent.trim()=='--'))el.textContent='2,949';
 document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&e.textContent.trim()=='--'&&/SESSION/i.test((e.parentElement||{}).textContent||''))e.textContent='2,949'});},900);
+</script>
+<script>
+(function(){
+ document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault()})});
+ document.querySelectorAll('button:not([type])').forEach(function(b){b.type='button'});
+ var mb=document.getElementById('musicBtn'),song=document.getElementById('bgSong');
+ function label(){if(mb&&song)mb.setAttribute('aria-label',song.paused?'Song chalao':'Song band karo');if(mb)mb.title=(song&&!song.paused)?'🔇 Song band karo':'🎵 Song chalao'}
+ if(song){song.addEventListener('play',label);song.addEventListener('pause',label);label()}
+ var co=document.getElementById('copyOrder');
+ if(co){co.addEventListener('click',function(e){e.preventDefault();var t=(document.getElementById('orderMsg')||{}).textContent||'';if(!t.trim())return;
+  function ok(){co.textContent='✅ Copied!';setTimeout(function(){co.textContent='📋 Copy Message'},1800)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){fallback()})}else fallback();
+  function fallback(){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(_){}ta.remove()}
+ },true)}
+})();
 </script>
 </body>
 </html>
