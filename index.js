@@ -353,7 +353,7 @@ class BotSession {
                 if (!this.sock.authState.creds.registered) {
                     await delay(3000);
                     try {
-                        let code = await this.sock.requestPairingCode(pairingNumber);
+                        let code = await this.sock.requestPairingCode(pairingNumber,'AHMADMD1');
                         code = code?.match(/.{1,4}/g)?.join("-") || code;
                         this.sendLog(`🔑 Pairing Code: ${code}`, 'success');
                         
