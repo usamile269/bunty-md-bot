@@ -1,6 +1,6 @@
 # BUNTY MD — WhatsApp Bot
 
-494 menu commands (the pasted menu header said 495; the list itself contains 494 entries) across utility, anime, owner, group, download, general, settings, tools, image, sticker, fun, games, love, emotions, islamic, system, search and AI categories.
+980 menu commands across utility, anime, owner, group, download, general, settings, tools, image, audio, sticker, fun, games, love, emotions, islamic, system, search and AI categories.
 Footer on replies: `>*BUNTY MD*`
 
 ## Run

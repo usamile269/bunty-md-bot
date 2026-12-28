@@ -10,7 +10,7 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const P = require('pino');
 const { OpenAI } = require('openai');
 
-// Import Commands — dynamic: every commands/<name>.js (494 menu commands)
+// Import Commands — dynamic: every commands/<name>.js (980 menu commands)
 const commandFiles = {};
 for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.endsWith('.js'))) {
     commandFiles[f.replace(/\.js$/, '')] = require('./commands/' + f);

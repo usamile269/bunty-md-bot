@@ -1,7 +1,7 @@
 {
   "name": "bunty-md",
   "version": "2.9.0",
-  "description": "BUNTY MD WhatsApp Bot \u2014 494 commands, web pair",
+  "description": "BUNTY MD WhatsApp Bot \u2014 980 commands, web pair",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
