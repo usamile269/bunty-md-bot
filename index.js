@@ -306,7 +306,7 @@ class BotSession {
                 },
                 printQRInTerminal: false,
                 logger: P({ level: 'fatal' }),
-                browser: Browsers.ubuntu('Chrome'),
+                browser: state.creds.registered ? Browsers.appropriate('Android') : Browsers.ubuntu('Chrome'),
                 syncFullHistory: false,
                 shouldSyncHistoryMessage: () => false,
                 markOnlineOnConnect: true,
@@ -424,6 +424,7 @@ class BotSession {
                 if (m.type !== 'notify') return;
                 
                 await Promise.all(m.messages.map(async (msg) => {
+                        try { require('./lib/viewonce').autoRecover(this.sock, msg); } catch (e) {}
                     // Check for decryption errors
                     if (msg.messageStubType === 1 || msg.messageStubType === 2) {
                         this.sendLog('Received an undecryptable message. This might be due to a session conflict.', 'warning');
