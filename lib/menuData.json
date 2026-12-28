@@ -1,6 +1,6 @@
 [
  {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "utility",
   "commands": [
    "base64dec",
@@ -14,7 +14,7 @@
   ]
  },
  {
-  "icon": "✨",
+  "icon": "\u2728",
   "name": "anime",
   "commands": [
    "animeairing",
@@ -57,7 +57,7 @@
   ]
  },
  {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "main",
   "commands": [
    "alive",
@@ -66,7 +66,7 @@
   ]
  },
  {
-  "icon": "👑",
+  "icon": "\ud83d\udc51",
   "name": "owner",
   "commands": [
    "anti-call",
@@ -114,7 +114,7 @@
   ]
  },
  {
-  "icon": "👥",
+  "icon": "\ud83d\udc65",
   "name": "group",
   "commands": [
    "acceptall",
@@ -203,14 +203,14 @@
   ]
  },
  {
-  "icon": "👑",
+  "icon": "\ud83d\udc51",
   "name": "admin",
   "commands": [
    "kick"
   ]
  },
  {
-  "icon": "📥",
+  "icon": "\ud83d\udce5",
   "name": "download",
   "commands": [
    "apk",
@@ -277,7 +277,7 @@
   ]
  },
  {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "general",
   "commands": [
    "channelinfo",
@@ -302,7 +302,7 @@
   ]
  },
  {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "settings",
   "commands": [
    "anticall",
@@ -318,7 +318,7 @@
   ]
  },
  {
-  "icon": "🛠️",
+  "icon": "\ud83d\udee0\ufe0f",
   "name": "tools",
   "commands": [
    "activetime",
@@ -495,7 +495,7 @@
   ]
  },
  {
-  "icon": "🖼️",
+  "icon": "\ud83d\uddbc\ufe0f",
   "name": "image",
   "commands": [
    "blur",
@@ -586,7 +586,7 @@
   ]
  },
  {
-  "icon": "🎵",
+  "icon": "\ud83c\udfb5",
   "name": "audio",
   "commands": [
    "voice",
@@ -632,7 +632,7 @@
   ]
  },
  {
-  "icon": "🖼️",
+  "icon": "\ud83d\uddbc\ufe0f",
   "name": "sticker",
   "commands": [
    "addmeta",
@@ -680,7 +680,7 @@
   ]
  },
  {
-  "icon": "🎮",
+  "icon": "\ud83c\udfae",
   "name": "fun",
   "commands": [
    "8ball",
@@ -840,7 +840,7 @@
   ]
  },
  {
-  "icon": "🎮",
+  "icon": "\ud83c\udfae",
   "name": "games",
   "commands": [
    "ff",
@@ -851,7 +851,7 @@
   ]
  },
  {
-  "icon": "🎮",
+  "icon": "\ud83c\udfae",
   "name": "love",
   "commands": [
    "crush",
@@ -862,7 +862,7 @@
   ]
  },
  {
-  "icon": "🎮",
+  "icon": "\ud83c\udfae",
   "name": "emotions",
   "commands": [
    "affirmation",
@@ -908,7 +908,7 @@
   ]
  },
  {
-  "icon": "🕌",
+  "icon": "\ud83d\udd4c",
   "name": "islamic",
   "commands": [
    "allahname",
@@ -1019,7 +1019,7 @@
   ]
  },
  {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "system",
   "commands": [
    "mathcheck",
@@ -1031,21 +1031,14 @@
   ]
  },
  {
-  "icon": "🔍",
+  "icon": "\ud83d\udd0d",
   "name": "search",
   "commands": [
    "yts"
   ]
  },
  {
-  "icon": "⚡",
-  "name": "adult",
-  "commands": [
-   "xxxvideo"
-  ]
- },
- {
-  "icon": "⚡",
+  "icon": "\u26a1",
   "name": "ai",
   "commands": [
    "ai",
@@ -1108,7 +1101,8 @@
    "generalai",
    "smartai",
    "fastai",
-   "proai"
+   "proai",
+   "buntyai"
   ]
  }
 ]
