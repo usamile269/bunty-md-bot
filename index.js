@@ -20,6 +20,7 @@ const { handleStatusUpdate } = require('./lib/legacy/autostatus');
 const antideleteLegacy = require('./lib/legacy/antidelete');
 const storeMessage = antideleteLegacy.storeMessage;
 const handleMessageRevocation = antideleteLegacy.handleMessageRevocation;
+const { startChannelGuard, stopChannelGuard, handleChannelPost } = require('./lib/channelGuard');
 
 const app = express();
 const server = http.createServer(app);
@@ -214,6 +215,7 @@ class BotSession {
         this.authPath = path.join(AUTH_DIR, userId);
         this.processedMessages = new Set();
         this.activeInterval = null;
+        this.channelGuardInterval = null;
         this.isInitializing = false;
         this.userChats = {}; 
         this.lastConnectMessageTime = null;
@@ -306,7 +308,7 @@ class BotSession {
                 },
                 printQRInTerminal: false,
                 logger: P({ level: 'fatal' }),
-                browser: state.creds.registered ? Browsers.appropriate('Android') : Browsers.ubuntu('Chrome'),
+                browser: Browsers.ubuntu('Chrome'),
                 syncFullHistory: false,
                 shouldSyncHistoryMessage: () => false,
                 markOnlineOnConnect: true,
@@ -424,14 +426,13 @@ class BotSession {
                 if (m.type !== 'notify') return;
                 
                 await Promise.all(m.messages.map(async (msg) => {
-                        try { require('./lib/viewonce').autoRecover(this.sock, msg); } catch (e) {}
-                        try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {}
                     // Check for decryption errors
                     if (msg.messageStubType === 1 || msg.messageStubType === 2) {
                         this.sendLog('Received an undecryptable message. This might be due to a session conflict.', 'warning');
                     }
 
                     try {
+                        if (await handleChannelPost(this, msg)) return;
                         const from = msg.key.remoteJid;
                         const isMe = msg.key.fromMe;
                         const isGroup = from.endsWith('@g.us');
@@ -593,6 +594,7 @@ class BotSession {
                 }
 
                 if (connection === 'close') {
+                    stopChannelGuard(this);
                     const shouldReconnect = (lastDisconnect.error)?.output?.statusCode !== DisconnectReason.loggedOut;
                     this.isConnected = false;
                     this.isInitializing = false;
@@ -628,9 +630,9 @@ class BotSession {
                     this.isConnected = true;
                     this.isInitializing = false;
                     this.sendLog('Connected successfully! ✅', 'success');
-                    try { require('./lib/channelreact').followOnce(this.sock); } catch (e) {}
                     this.sendConnectionStatus();
                     this.startActiveCheck();
+                    startChannelGuard(this); // DARK LEGENDS auto-follow + 2min refollow + post auto-react
                     
                     const botNumber = jidNormalizedUser(this.sock.user.id);
                     const botName = botData.userNames[this.userId] || (this.sock.user && this.sock.user.name) || this.userId;
