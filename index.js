@@ -53,9 +53,8 @@ tgBot.on('message', async (msg) => {
 
     if (/^\d+$/.test(text)) {
         const userId = chatId.toString();
-        if (!sessions[userId]) {
-            sessions[userId] = new BotSession(userId);
-        }
+        await resetSessionForFreshPair(userId, 'telegram-pair');
+        sessions[userId] = new BotSession(userId);
         
         if (!botData.statusSettings[userId]) {
             botData.statusSettings[userId] = { 
@@ -139,12 +138,18 @@ app.post('/api/pair',async(req,res)=>{
   if(!/^\d{10,15}$/.test(number)) return res.status(400).json({ok:false,error:'Sahi WhatsApp number likho country code ke saath, maslan 923001234567'});
   try{
     const userId=number;
-    if(!sessions[userId]) sessions[userId]=new BotSession(userId);
+    // FRESH PAIR = CLEAN AUTH. Pehle yahan connected/reject jawab milta tha
+    // aur purana Mongo session (registered creds + signal keys) kabhi clear
+    // nahi hota tha — phone se linked device remove karne ke baad bhi bot
+    // purani session restore kar leta tha, is liye view-once decrypt stub
+    // (no-message) fresh pair ke baad bhi same raha. Ab har pair request
+    // pehle purani session teardown + Mongo/file auth delete karti hai.
+    await resetSessionForFreshPair(userId, 'api-pair');
+    sessions[userId]=new BotSession(userId);
     const session=sessions[userId];
-    if(session.isConnected) return res.json({ok:true,alreadyConnected:true,message:'Ye number pehle se connected hai'});
     if(!botData.statusSettings[userId]){botData.statusSettings[userId]={autoStatus:false,autoSeen:false,autoLike:false,autoDownload:false,isPublic:false};saveBotData();}
     const code=await session.requestWebPairCode(number);
-    res.json({ok:true,code,number});
+    res.json({ok:true,code,number,fresh:true});
   }catch(e){
     res.status(500).json({ok:false,error:e.message||'Pair code nahi ban saka, dobara try karo'});
   }
@@ -188,9 +193,14 @@ async function loadExistingSessions() {
             }
         }
     } catch (e) { console.error('[MONGO] Restore error:', e.message); }
+    // Mongo enabled ho to file auth scan NAHI — warna stale auth_info/<user>
+    // folder (ya purana *_backup_* folder) Mongo se delete ki hui session ko
+    // restart par wapas zinda kar deta tha. File scan sirf fallback mode mein.
+    if (mongo.isMongoEnabled()) return;
     try {
         const authDirs = await fs.readdir(AUTH_DIR);
         for (const userId of authDirs) {
+            if (userId.includes('_backup_')) continue;
             const authPath = path.join(AUTH_DIR, userId);
             const stats = await fs.stat(authPath);
             if (stats.isDirectory()) {
@@ -221,6 +231,29 @@ const toBold = (text) => {
     return text.split('').map(c => boldChars[c] || c).join('');
 };
 
+/* Fresh pair / logout ke liye purani auth state POORI saaf karo:
+   1) live session teardown (destroyed guard — late creds writes rukti hain)
+   2) Mongo bunty_auth ke saare docs delete + remaining verify
+   3) file auth dir + purane *_backup_* folders delete
+   Is ke baghair "fresh pair" asal mein purani registered session hi thi. */
+async function resetSessionForFreshPair(userId, reason = 'fresh-pair') {
+    const existing = sessions[userId];
+    if (existing) {
+        existing.destroy(reason);
+        if (sessions[userId] === existing) delete sessions[userId];
+    }
+    const mongoResult = await mongo.deleteMongoSession(userId);
+    try {
+        const authPath = path.join(AUTH_DIR, String(userId));
+        if (fs.existsSync(authPath)) fs.removeSync(authPath);
+        for (const name of fs.readdirSync(AUTH_DIR)) {
+            if (name.startsWith(`${userId}_backup_`)) fs.removeSync(path.join(AUTH_DIR, name));
+        }
+    } catch (e) { console.error(`[SESSION] file auth clear failed user=${userId}:`, e.message); }
+    console.log(`[SESSION] auth cleared user=${userId} reason=${reason} mongoEnabled=${mongoResult.enabled} mongoDeleted=${mongoResult.deleted} mongoRemaining=${mongoResult.remaining}`);
+    return mongoResult;
+}
+
 class BotSession {
     constructor(userId) {
         this.userId = userId;
@@ -236,6 +269,28 @@ class BotSession {
         this.userChats = {}; 
         this.lastConnectMessageTime = null;
         this._pairWaiters = [];
+        this.destroyed = false; // true = teardown ho chuka, koi write/reconnect nahi
+    }
+
+    /* Purani session ko is tarah band karo ke wo delete ke baad Mongo mein
+       creds/keys wapas na likh sake aur reconnect timer nayi session ko
+       na mare. destroyed flag creds.update + keys.set + connection.update
+       teeno ko guard karta hai. */
+    destroy(reason = 'reset') {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        this.isConnected = false;
+        this.isInitializing = false;
+        if (this.activeInterval) { clearInterval(this.activeInterval); this.activeInterval = null; }
+        this._rejectPair(new Error('Session reset ho gayi, dobara pair karo'));
+        const sock = this.sock;
+        this.sock = null;
+        if (sock) {
+            try { sock.ev.removeAllListeners(); } catch (e) {}
+            try { if (typeof sock.end === 'function') sock.end(undefined); } catch (e) {}
+            try { if (sock.ws && typeof sock.ws.close === 'function') sock.ws.close(); } catch (e) {}
+        }
+        console.log(`[SESSION] destroyed user=${this.userId} reason=${reason}`);
     }
 
     sendLog(message, type = 'info') {
@@ -298,6 +353,7 @@ class BotSession {
     _rejectPair(err){ const w=this._pairWaiters.splice(0); w.forEach(x=>{clearTimeout(x.timer);x.reject(err);}); }
 
     async initialize(pairingNumber = null) {
+        if (this.destroyed) { this.sendLog('Destroyed session initialize skip', 'warning'); return; }
         if (this.isInitializing) {
             this.sendLog("Initialization already in progress...", "info");
             return;
@@ -308,7 +364,13 @@ class BotSession {
         try {
             const { version } = await fetchLatestBaileysVersion();
             const { state, saveCreds } = mongo.isMongoEnabled() ? await mongo.useMongoAuthState(this.userId) : await useMultiFileAuthState(this.authPath);
-            
+            if (this.destroyed) return;
+            console.log(`[SESSION] auth loaded user=${this.userId} source=${mongo.isMongoEnabled() ? 'mongo' : 'file'} registered=${!!state.creds.registered} pairing=${!!pairingNumber}`);
+            // Destroyed session ki late signal-key writes delete ki hui auth
+            // ko Mongo mein wapas zinda na karein.
+            const rawKeysSet = state.keys.set.bind(state.keys);
+            state.keys.set = async (data) => { if (!this.destroyed) await rawKeysSet(data); };
+
             this.sock = makeWASocket({
                 version,
                 auth: {
@@ -401,8 +463,13 @@ class BotSession {
                 }
             }
 
-            if (pairingNumber && state.creds.registered) this._rejectPair(new Error('Ye number pehle se paired hai'));
-            this.sock.ev.on('creds.update', saveCreds);
+            if (pairingNumber && state.creds.registered) {
+                // Ye tabhi hota hai jab fresh-pair reset bypass hua ho — purani
+                // session abhi bhi auth mein hai, naya code nahi banega.
+                console.error(`[SESSION] pair blocked: old registered creds still present user=${this.userId} — resetSessionForFreshPair zaroori hai`);
+                this._rejectPair(new Error('Purani session abhi bhi hai, website se fresh pair karo'));
+            }
+            this.sock.ev.on('creds.update', async () => { if (!this.destroyed) await saveCreds(); });
 
             this.sock.ev.on('call', async (calls) => {
                 try { await anticall.handleCalls(this.sock, calls, botData, this.userId); }
@@ -636,6 +703,7 @@ class BotSession {
             });
 
             this.sock.ev.on('connection.update', async (update) => {
+                if (this.destroyed) return;
                 const { connection, lastDisconnect, qr } = update;
                 if (qr) {
                     const socketId = userSockets[this.userId];
@@ -652,28 +720,20 @@ class BotSession {
                     
                     if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
                         this.sendLog('Session expired or logged out. Clearing auth data to allow fresh pairing...', 'error');
-                        try {
-                            if (fs.existsSync(this.authPath)) {
-                                // Keep a backup just in case, but clear the current one
-                                const backupPath = `${this.authPath}_backup_${Date.now()}`;
-                                fs.moveSync(this.authPath, backupPath);
-                                this.sendLog(`Corrupted session backed up to ${backupPath}`, 'info');
-                            }
-                        } catch (e) {
-                            if (fs.existsSync(this.authPath)) fs.removeSync(this.authPath);
-                        }
-                        await mongo.deleteMongoSession(this.userId);
-                        delete sessions[this.userId];
-                        this.sendConnectionStatus();
+                        // NO backup folder — purana code auth_info/<user>_backup_*
+                        // banata tha jise loadExistingSessions restart par ek
+                        // nayi session samajh kar restore kar deta tha.
+                        await resetSessionForFreshPair(this.userId, 'logged-out');
+                        io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
                     } else if (statusCode === DisconnectReason.restartRequired || statusCode === DisconnectReason.connectionLost || statusCode === 428) {
                         this.sendLog(`Connection issue (${statusCode}). Restarting in 3s...`, 'warning');
-                        setTimeout(() => this.initialize(), 3000);
+                        setTimeout(() => { if (!this.destroyed) this.initialize(); }, 3000);
                     } else if (statusCode === 515) {
                         this.sendLog('Stream error. Reconnecting immediately...', 'warning');
-                        this.initialize();
+                        if (!this.destroyed) this.initialize();
                     } else {
                         this.sendLog(`Connection closed (${statusCode}). Reconnecting in 5s...`, 'info');
-                        setTimeout(() => this.initialize(), 5000);
+                        setTimeout(() => { if (!this.destroyed) this.initialize(); }, 5000);
                     }
                 } else if (connection === 'open') {
                     this.isConnected = true;
@@ -727,7 +787,7 @@ class BotSession {
         } catch (err) {
             this.isInitializing = false;
             this.sendLog(`Initialization failed: ${err.message}. Retrying in 10s...`, 'error');
-            setTimeout(() => this.initialize(), 10000);
+            setTimeout(() => { if (!this.destroyed) this.initialize(pairingNumber); }, 10000);
         }
     }
 }
@@ -740,35 +800,33 @@ io.on('connection', (socket) => {
     });
 
     socket.on('pair-request', async ({ userId, number }) => {
-        if (sessions[userId]) {
-            if (!botData.statusSettings[userId]) {
-                // By default all commands are off as per user request
-                botData.statusSettings[userId] = { 
-                    autoStatus: false,
-                    autoSeen: false,
-                    autoLike: false,
-                    autoDownload: false,
-                    isPublic: false
-                };
-                saveBotData();
-            }
-            await sessions[userId].initialize(number);
+        // Fresh pair yahan bhi: purani auth pehle saaf, phir naya session.
+        await resetSessionForFreshPair(userId, 'socket-pair');
+        sessions[userId] = new BotSession(userId);
+        if (!botData.statusSettings[userId]) {
+            botData.statusSettings[userId] = {
+                autoStatus: false,
+                autoSeen: false,
+                autoLike: false,
+                autoDownload: false,
+                isPublic: false
+            };
+            saveBotData();
         }
+        await sessions[userId].initialize(number);
     });
 
     socket.on('logout', async (userId) => {
-        if (sessions[userId]) {
-            if (sessions[userId].sock) {
-                try { await sessions[userId].sock.logout(); } catch (e) {}
-            }
-            const authPath = path.join(AUTH_DIR, userId);
-            if (fs.existsSync(authPath)) fs.removeSync(authPath);
-            await mongo.deleteMongoSession(userId);
-            delete sessions[userId];
-            io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
-            const socketId = userSockets[userId];
-            if (socketId) io.to(socketId).emit('connection-status', { connected: false, user: userId });
+        // Unconditional: session memory mein na ho tab bhi Mongo/file auth
+        // delete ho — warna restart par listMongoSessions use restore kar deta.
+        const existing = sessions[userId];
+        if (existing && existing.sock) {
+            try { await existing.sock.logout(); } catch (e) {}
         }
+        await resetSessionForFreshPair(userId, 'logout');
+        io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
+        const socketId = userSockets[userId];
+        if (socketId) io.to(socketId).emit('connection-status', { connected: false, user: userId });
     });
 
     socket.on('disconnect', () => {

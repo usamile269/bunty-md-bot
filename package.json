@@ -1,7 +1,7 @@
 {
   "name": "bunty-md",
   "version": "2.9.0",
-  "description": "BUNTY MD WhatsApp Bot \u2014 980 commands, web pair",
+  "description": "BUNTY MD WhatsApp Bot — 980 commands, web pair",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -9,7 +9,7 @@
     "dev": "nodemon server.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.0.0-rc10",
+    "@whiskeysockets/baileys": "7.2.0",
     "axios": "^1.6.0",
     "cheerio": "^1.2.0",
     "dotenv": "^16.6.1",
