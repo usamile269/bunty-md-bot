@@ -285,7 +285,7 @@ section{padding:64px 0 6px}
       <label class="fl" for="ccInput" data-i18n="waNumber">WHATSAPP NUMBER</label>
       <div class="inset numRow"><input class="ccInput" id="ccInput" type="tel" inputmode="tel" value="+92" maxlength="5" autocomplete="tel-country-code" aria-label="Country code, for example +92"><span class="numSep" aria-hidden="true"></span><input id="phoneInput" type="tel" inputmode="numeric" placeholder="300 1234567" autocomplete="tel-national" aria-label="WhatsApp number without country code"></div>
       <div class="hint" data-i18n="pairHint">Type your own country code (e.g. +92 Pakistan, +91 India, +971 UAE, +62 Indonesia), then your WhatsApp number without the leading 0.</div>
-      <a class="btn primary" id="pairGo" href="https://bunty-md-bot-production.up.railway.app" target="_blank" rel="noopener" data-i18n="generate">🔗 Generate Pair Code</a>
+      <button class="btn primary" id="pairGo" type="button">🔗 Generate Pair Code</button><div id="pairResult" style="margin-top:14px;font-weight:900;font-size:22px;letter-spacing:2px"></div>
       <div class="inset codeBox" id="codeBox">
         <div id="codeIdle"><span data-i18n="codeIdle">Your pairing code will appear on the pair site 👆</span><br><span style="font-size:13px"><span data-i18n="serverWord">Server</span> <b id="codeSrv">1</b> · <span data-i18n="codeIdle2">tap Generate to continue</span></span></div>
         <div id="codeReady" style="display:none">
@@ -1484,5 +1484,22 @@ document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&e.t
  },true)}
 })();
 </script>
-<style>.orderFab{bottom:92px!important;right:14px!important;padding:10px 14px!important;font-size:13px!important;opacity:.96}</style></body>
+<style>.orderFab{bottom:92px!important;right:14px!important;padding:10px 14px!important;font-size:13px!important;opacity:.96}</style><script>
+document.addEventListener('click',async e=>{
+ if(e.target.id!=='pairGo')return;
+ const cc=(document.querySelector('[id*=country],input[value="+92"]')?.value||'+92').replace(/\D/g,'');
+ const numEl=[...document.querySelectorAll('input')].find(i=>/number|phone|whatsapp/i.test(i.placeholder||'')||i.type==='tel');
+ let num=(numEl?.value||'').replace(/\D/g,'');
+ if(num.startsWith('0'))num=num.slice(1);
+ const full=num.startsWith(cc)?num:cc+num;
+ const out=document.getElementById('pairResult');
+ if(!num){out.textContent='Number likho pehle 📱';return;}
+ out.textContent='Code ban raha hai...';
+ try{
+  const r=await fetch('https://bunty-md-bot-production.up.railway.app/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:full})});
+  const d=await r.json();
+  out.textContent=d.code||d.pairingCode||d.error||'Code nahi mila, dobara try karo';
+ }catch(err){out.textContent='Server se connect nahi hua, dobara try karo';}
+});
+</script></body>
 </html>
