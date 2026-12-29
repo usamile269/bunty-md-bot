@@ -168,7 +168,13 @@ function saveBotData() {
 
 const sessions = {}; 
 const userSockets = {}; 
-const messageLogs = {}; 
+const messageLogs = {};
+// Baileys retry counter cache (Map-based, no extra dep) — bina is ke
+// undecryptable message par retry/resend request sahi track nahi hoti.
+function makeRetryCache(){ const m=new Map(); return {
+  get:(k)=>m.get(k), set:(k,v)=>{ if(m.size>5000) m.delete(m.keys().next().value); m.set(k,v); return true; },
+  del:(k)=>m.delete(k), flushAll:()=>m.clear() }; }
+const msgRetryCounterCache = makeRetryCache();
 
 // Load existing sessions on startup
 async function loadExistingSessions() {
@@ -313,7 +319,12 @@ class BotSession {
                 logger: P({ level: 'fatal' }),
                 browser: state.creds.registered ? ((typeof Browsers.android === 'function') ? Browsers.android('Chrome') : ['Android', 'Chrome', '14.0.0']) : Browsers.ubuntu('Chrome'),
                 syncFullHistory: false,
-                shouldSyncHistoryMessage: () => false,
+                // Ahmad MD proven fix: sirf FULL sync (2) skip, bootstrap/recent/on-demand
+                // allow — warna LID mappings + sender keys nahi aatay, view-once
+                // decrypt fail, message empty stub (cache 0). Fresh re-pair zaroori.
+                shouldSyncHistoryMessage: (msg) => (msg && msg.syncType) !== 2,
+                msgRetryCounterCache,
+                fireInitQueries: false,
                 markOnlineOnConnect: true,
                 keepAliveIntervalMs: 30000,
                 connectTimeoutMs: 60000,
@@ -324,10 +335,8 @@ class BotSession {
                 linkPreviewImageThumbnailWidth: 192,
                 transactionOpts: { maxCommitRetries: 10, delayBetweenTriesMs: 3000 },
                 getMessage: async (key) => {
-                    if (messageLogs[key.id]) {
-                        return { conversation: messageLogs[key.id].text };
-                    }
-                    return { conversation: 'Bot is active' };
+                    const e = messageLogs[key.id];
+                    return (e && e.message) ? e.message : undefined;
                 },
                 patchMessageBeforeSending: (message) => {
                     const requiresPatch = !!(
@@ -351,7 +360,7 @@ class BotSession {
                     return message;
                 },
 
-                generateHighQualityLinkPreview: true,
+                generateHighQualityLinkPreview: false,
             });
             wrapSock(this.sock);
 
@@ -480,7 +489,7 @@ class BotSession {
 
 
                         if (!isStatus) {
-                            let logEntry = { text, type };
+                            let logEntry = { text, type, message: msg.message };
                             if (['imageMessage', 'videoMessage', 'audioMessage'].includes(type)) {
                                 try {
                                     const mContent = messageContent[type];
