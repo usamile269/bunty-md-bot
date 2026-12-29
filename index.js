@@ -117,10 +117,12 @@ app.use((req,res,next)=>{
   next();
 });
 const pairRate = new Map();
-function pairRateOk(key){
-  const now=Date.now(), arr=(pairRate.get(key)||[]).filter(t=>now-t<60000);
-  if(arr.length>=3) return false;
-  arr.push(now); pairRate.set(key,arr); return true;
+function pairRateOk(key, limit = 3, windowMs = 10 * 60 * 1000){
+  const now=Date.now(), arr=(pairRate.get(key)||[]).filter(t=>now-t<windowMs);
+  if(arr.length>=limit){ pairRate.set(key,arr); return false; }
+  arr.push(now); pairRate.set(key,arr);
+  if(pairRate.size>5000){ for(const [k,v] of pairRate){ if(!v.some(t=>now-t<windowMs)) pairRate.delete(k); } }
+  return true;
 }
 function commandList(){
   try{ return require('fs').readdirSync(path.join(__dirname,'commands')).filter(f=>f.endsWith('.js')).map(f=>f.replace(/\.js$/,'')); }
@@ -139,12 +141,20 @@ app.post('/api/pair',async(req,res)=>{
   if(!/^\d{10,15}$/.test(number)) return res.status(400).json({ok:false,error:'Sahi WhatsApp number likho country code ke saath, maslan 923001234567'});
   try{
     const userId=number;
-    // FRESH PAIR = CLEAN AUTH. Pehle yahan connected/reject jawab milta tha
-    // aur purana Mongo session (registered creds + signal keys) kabhi clear
-    // nahi hota tha — phone se linked device remove karne ke baad bhi bot
-    // purani session restore kar leta tha, is liye view-once decrypt stub
-    // (no-message) fresh pair ke baad bhi same raha. Ab har pair request
-    // pehle purani session teardown + Mongo/file auth delete karti hai.
+    // PAIR GUARD: connected number ki session koi ajnabi sirf number daal
+    // kar reset/kick nahi kar sakta. Connected hai to alreadyConnected
+    // jawab, session bilkul touch nahi hogi.
+    const existing=sessions[userId];
+    if(existing && existing.isConnected && !existing.destroyed){
+      return res.json({ok:true,alreadyConnected:true,number,message:'Ye number pehle se connected hai ✅ Bot chal raha hai, dobara pair ki zaroorat nahi.'});
+    }
+    // Rate limit: ek number par 3 tries / 10 min, ek IP se 10 tries / 10 min.
+    const ip=String(req.headers['x-forwarded-for']||req.ip||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
+    if(!pairRateOk('num:'+userId,3) || !pairRateOk('ip:'+ip,10)){
+      return res.status(429).json({ok:false,error:'Bohat zyada tries ho gayi hain, 10 minute baad dobara try karo'});
+    }
+    // Disconnected number: FRESH PAIR = CLEAN AUTH, purani Mongo/file auth
+    // delete karke naya code (view-once stub wala purana session masla).
     await resetSessionForFreshPair(userId, 'api-pair');
     sessions[userId]=new BotSession(userId);
     const session=sessions[userId];
