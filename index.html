@@ -1480,7 +1480,7 @@ document.addEventListener('click',async e=>{
  try{
   const r=await fetch('https://bunty-md-bot-production.up.railway.app/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:full})});
   const d=await r.json();
-  out.textContent=d.code||d.pairingCode||d.error||'Code nahi mila, dobara try karo';
+  const code=d.code||d.pairingCode; if(code){out.innerHTML=code+'<br><button id="copyCode" style="margin-top:10px;padding:10px 22px;border-radius:999px;border:0;font-weight:900;cursor:pointer">📋 Copy Code</button>';document.getElementById('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);document.getElementById('copyCode').textContent='✅ Copied'}catch(e){}};}else out.textContent=d.error||'Code nahi mila, dobara try karo';
  }catch(err){out.textContent='Server se connect nahi hua, dobara try karo';}
 });
 </script></body>
