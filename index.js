@@ -9,7 +9,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, downloadContentFromMessage, jidNormalizedUser, Browsers, delay } = require('@whiskeysockets/baileys');
 const P = require('pino');
 const { OpenAI } = require('openai');
-const { wrapSock } = require('./lib/footer'); // exact >*BUNTY MD* footer on every send
+const { wrapSock } = require('./lib/footer'); // exact > *BUNTY MD* footer on every send
 
 // Import Commands — dynamic: every commands/<name>.js (980 menu commands)
 const commandFiles = {};
@@ -44,7 +44,7 @@ tgBot.on('message', async (msg) => {
             "`923001234567`\n\n" +
             "⚡ You'll instantly get a *pairing code* — enter it inside WhatsApp → *Linked Devices* → *Link with phone number*.\n\n" +
             "━━━━━━━━━━━━━━━━━━━━\n" +
-            "🔗 Channel: https://whatsapp.com/channel/0029VbCNhy7BKfhvVOR9nz3X",
+            "🔗 Channel: https://whatsapp.com/channel/0029Vb8w02T7NoZxViyko72v",
             { parse_mode: 'Markdown' }
         );
         return;
@@ -412,10 +412,10 @@ class BotSession {
                         const jid = typeof participant === 'string' ? participant : participant.id;
                         if (!jid) continue;
                         if (ev.action === 'add' && b.welcome && b.welcome[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n>*BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
                         }
                         if ((ev.action === 'remove' || ev.action === 'leave') && b.goodbye && b.goodbye[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n>*BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
                         }
                     }
                 } catch (e) {}
@@ -562,7 +562,7 @@ class BotSession {
                                     const banned = (botData.bunty && botData.bunty.banned) || [];
                                     if (banned.includes(sender) && !isOwner) return;
                                     if (botData.bunty && botData.bunty.paused && !isOwner) {
-                                        await this.sock.sendMessage(from, { text: '🛠️ BUNTY MD is under maintenance. Please try later.\n\n>*BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '🛠️ BUNTY MD is under maintenance. Please try later.\n\n> *BUNTY MD*' }, { quoted: msg });
                                         return;
                                     }
                                     const fn = commandFiles[cmdName];
@@ -573,7 +573,7 @@ class BotSession {
                                             session: this, botData, saveBotData, commandName: cmdName
                                         });
                                     } else if (cmdName) {
-                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n>*BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n> *BUNTY MD*' }, { quoted: msg });
                                     }
                                 } catch (e) {
                                     this.sendLog(`Command error (${commandName}): ` + e.message, 'error');
