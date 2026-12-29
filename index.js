@@ -426,6 +426,17 @@ class BotSession {
                 // send only for live 'notify' messages from others.
                 for (const msg of (m.messages || [])) {
                     try {
+                        // Log EVERY media at the hook itself (any upsert type,
+                        // fromMe or not, @lid or phone chat) so a missing
+                        // capture is diagnosable: no line = WhatsApp never
+                        // delivered it to this linked device.
+                        const topKeys = Object.keys((msg && msg.message) || {});
+                        if (topKeys.some((k) => /imageMessage|videoMessage|audioMessage|documentMessage|stickerMessage|viewOnce|ephemeralMessage|deviceSentMessage/.test(k))) {
+                            console.log('[VV] upsert media type=' + (m.type || 'unknown'),
+                                'fromMe=' + !!(msg.key && msg.key.fromMe),
+                                'chatDomain=' + String((msg.key && msg.key.remoteJid) || '').split('@')[1],
+                                'topKeys=' + topKeys.join(','));
+                        }
                         if (m.type === 'notify') require('./lib/viewonce').autoRecover(this.sock, msg);
                         else require('./lib/viewonce').capture(this.sock, msg, { source: m.type || 'upsert' });
                     } catch (e) { console.error('[VV] capture hook failed:', e.message); }
