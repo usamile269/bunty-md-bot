@@ -10,6 +10,7 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const P = require('pino');
 const { OpenAI } = require('openai');
 const { wrapSock } = require('./lib/footer'); // exact > *BUNTY MD* footer on every send
+const { reactToCommand } = require('./lib/cmdreact'); // har command par category reaction
 const mongo = require('./lib/mongo'); // Mongo sessions+botData, file fallback
 
 // Import Commands — dynamic: every commands/<name>.js (980 menu commands)
@@ -579,6 +580,9 @@ class BotSession {
                                     }
                                     const fn = commandFiles[cmdName];
                                     if (fn) {
+                                        // Category reaction reply se pehle (.menu = 🏷️);
+                                        // fail ho to silent, command phir bhi chalta hai.
+                                        await reactToCommand(this.sock, from, msg, cmdName);
                                         await fn(this.sock, from, msg, {
                                             args: cmdArgs, q: cmdArgs.join(' '), text,
                                             isAdmin, isOwner, isGroup, sender,
