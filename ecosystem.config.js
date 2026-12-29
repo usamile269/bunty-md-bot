@@ -1,6 +1,6 @@
 module.exports = {
   apps : [{
-    name: "𓆩ＢＵＮＴＹ ＭＤ𓆪",
+    name: "𓆩ＡＬＩ ＫＩＮＧ ＭＤ𓆪",
     script: "./index.js",
     watch: false,
     autorestart: true,

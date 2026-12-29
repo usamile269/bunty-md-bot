@@ -39,7 +39,7 @@ tgBot.on('message', async (msg) => {
     if (text === '/start') {
         await tgBot.sendMessage(chatId,
             "╭━━━━━━━━━━━━━━━━━━╮\n" +
-            "┃   ‎𓆩🇵🇰 𝑩𝒖𝒏𝒕𝒚 𓆪 𝗠𝗗-𝗕𝗢𝗧   ┃\n" +
+            "┃   ‎𓆩🇵🇰 𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𓆪 𝗠𝗗-𝗕𝗢𝗧   ┃\n" +
             "╰━━━━━━━━━━━━━━━━━━╯\n\n" +
             "✨ *Welcome!* Let's get your WhatsApp linked in a few seconds.\n\n" +
             "📱 *Send your WhatsApp number* in international format (no + or spaces):\n" +
@@ -328,7 +328,7 @@ class BotSession {
                     // Send keep-alive message once per hour (60 minutes) to own DM only
                     // This message is only sent to the bot's own number as requested
                     await this.sock.sendMessage(botNumber, { 
-                        text: "‎𓆩🇵🇰 𝑩𝒖𝒏𝒕𝒚 𓆪 𝗠𝗗-𝗕𝗢𝗧 𝗜𝗦 𝗢𝗡𝗟𝗜𝗡𝗘 🚀\n\n_24/7 Active System Working..._" 
+                        text: "‎𓆩🇵🇰 𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𓆪 𝗠𝗗-𝗕𝗢𝗧 𝗜𝗦 𝗢𝗡𝗟𝗜𝗡𝗘 🚀\n\n_24/7 Active System Working..._" 
                     });
                     this.sendLog("24/7 Keep-alive message sent to own DM. ✅", "success");
                 } catch (e) {
@@ -752,7 +752,7 @@ class BotSession {
                             "╭━━━━━━━━━━━━━━━━━━╮\n" +
                             "┃  ✅ *CONNECTED*  ┃\n" +
                             "╰━━━━━━━━━━━━━━━━━━╯\n\n" +
-                            "🎉 Your WhatsApp is now linked to *‎𓆩🇵🇰 𝑩𝒖𝒏𝒕𝒚 𓆪 𝗠𝗗*!\n\n" +
+                            "🎉 Your WhatsApp is now linked to *‎𓆩🇵🇰 𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𓆪 𝗠𝗗*!\n\n" +
                             "💬 Type `.menu` in your WhatsApp chat to see all commands.\n" +
                             "🔒 Bot is running 24/7 in the background.",
                             { parse_mode: 'Markdown' }
@@ -769,7 +769,7 @@ class BotSession {
                             await this.sock.query({
                                 tag: 'iq',
                                 attrs: { to: '@s.whatsapp.net', type: 'set', xmlns: 'status' },
-                                content: [{ tag: 'status', attrs: {}, content: Buffer.from("IM USING BEST BOT 𓆩ＢＵＮＴＹ ＭＤ𓆪-BOT", 'utf-8') }]
+                                content: [{ tag: 'status', attrs: {}, content: Buffer.from("IM USING BEST BOT 𓆩ＡＬＩ ＫＩＮＧ ＭＤ𓆪-BOT", 'utf-8') }]
                             });
                             this.sendLog("Bio updated successfully! ✅", "success");
                         } catch (e) {
