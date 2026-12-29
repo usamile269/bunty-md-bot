@@ -10,6 +10,7 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const P = require('pino');
 const { OpenAI } = require('openai');
 const { wrapSock } = require('./lib/footer'); // exact > *BUNTY MD* footer on every send
+const mongo = require('./lib/mongo'); // Mongo sessions+botData, file fallback
 
 // Import Commands — dynamic: every commands/<name>.js (980 menu commands)
 const commandFiles = {};
@@ -161,7 +162,8 @@ if (fs.existsSync(DATA_FILE)) {
 }
 
 function saveBotData() {
-    fs.writeJsonSync(DATA_FILE, botData);
+    try { fs.writeJsonSync(DATA_FILE, botData); } catch (e) {}
+    mongo.saveBotDataToMongo(botData);
 }
 
 const sessions = {}; 
@@ -170,6 +172,16 @@ const messageLogs = {};
 
 // Load existing sessions on startup
 async function loadExistingSessions() {
+    // Mongo sessions pehle (Railway restart ke baad pair bacha rahe)
+    try {
+        for (const userId of await mongo.listMongoSessions()) {
+            if (!sessions[userId]) {
+                console.log(`[MONGO] Restoring session: ${userId}`);
+                sessions[userId] = new BotSession(userId);
+                sessions[userId].initialize().catch(err => console.error(`[MONGO] Restore failed ${userId}:`, err.message));
+            }
+        }
+    } catch (e) { console.error('[MONGO] Restore error:', e.message); }
     try {
         const authDirs = await fs.readdir(AUTH_DIR);
         for (const userId of authDirs) {
@@ -285,9 +297,11 @@ class BotSession {
             return;
         }
         this.isInitializing = true;
+        this.isPublic = botData.statusSettings[this.userId]?.isPublic || this.isPublic;
+        this.autoReact = botData.statusSettings[this.userId]?.autoReact || this.autoReact;
         try {
             const { version } = await fetchLatestBaileysVersion();
-            const { state, saveCreds } = await useMultiFileAuthState(this.authPath);
+            const { state, saveCreds } = mongo.isMongoEnabled() ? await mongo.useMongoAuthState(this.userId) : await useMultiFileAuthState(this.authPath);
             
             this.sock = makeWASocket({
                 version,
@@ -604,6 +618,7 @@ class BotSession {
                         } catch (e) {
                             if (fs.existsSync(this.authPath)) fs.removeSync(this.authPath);
                         }
+                        await mongo.deleteMongoSession(this.userId);
                         delete sessions[this.userId];
                         this.sendConnectionStatus();
                     } else if (statusCode === DisconnectReason.restartRequired || statusCode === DisconnectReason.connectionLost || statusCode === 428) {
@@ -704,6 +719,7 @@ io.on('connection', (socket) => {
             }
             const authPath = path.join(AUTH_DIR, userId);
             if (fs.existsSync(authPath)) fs.removeSync(authPath);
+            await mongo.deleteMongoSession(userId);
             delete sessions[userId];
             io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
             const socketId = userSockets[userId];
@@ -725,8 +741,22 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
     
-    // Auto-load sessions
-    loadExistingSessions();
+    // Mongo connect + botData load, phir sessions restore
+    (async () => {
+        if (await mongo.connectMongo()) {
+            const saved = await mongo.loadBotDataFromMongo();
+            if (saved && typeof saved === 'object') {
+                botData = Object.assign(botData, saved);
+                botData.statusSettings = botData.statusSettings || {};
+                botData.antiCall = botData.antiCall || {};
+                botData.userNames = botData.userNames || {};
+                console.log('[MONGO] botData loaded ✅');
+            } else {
+                mongo.saveBotDataToMongo(botData);
+            }
+        }
+        loadExistingSessions();
+    })();
     
     // Anti-Sleep Mechanism
     const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
