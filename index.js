@@ -311,7 +311,7 @@ class BotSession {
                 },
                 printQRInTerminal: false,
                 logger: P({ level: 'fatal' }),
-                browser: state.creds.registered ? Browsers.appropriate('Android') : Browsers.ubuntu('Chrome'),
+                browser: state.creds.registered ? ((typeof Browsers.android === 'function') ? Browsers.android('Chrome') : ['Android', 'Chrome', '14.0.0']) : Browsers.ubuntu('Chrome'),
                 syncFullHistory: false,
                 shouldSyncHistoryMessage: () => false,
                 markOnlineOnConnect: true,
@@ -428,10 +428,17 @@ class BotSession {
 
             this.sock.ev.on('messages.upsert', async (m) => {
                 for (const msg of (m.messages || [])) { try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {} }
+                // Capture view-once on EVERY upsert type (append = own-device/history
+                // sync); auto-recover send only for live 'notify' messages.
+                for (const msg of (m.messages || [])) {
+                    try {
+                        if (m.type === 'notify') require('./lib/viewonce').autoRecover(this.sock, msg);
+                        else require('./lib/viewonce').capture(this.sock, msg);
+                    } catch (e) {}
+                }
                 if (m.type !== 'notify') return;
                 
                 await Promise.all(m.messages.map(async (msg) => {
-                        try { require('./lib/viewonce').autoRecover(this.sock, msg); } catch (e) {}
                     // Check for decryption errors
                     if (msg.messageStubType === 1 || msg.messageStubType === 2) {
                         this.sendLog('Received an undecryptable message. This might be due to a session conflict.', 'warning');
