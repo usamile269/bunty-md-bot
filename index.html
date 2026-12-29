@@ -1079,24 +1079,6 @@ ccInput.addEventListener("input",function(){
 ccInput.addEventListener("focus",function(){setTimeout(function(){ccInput.select()},0)});
 phone.addEventListener("input",updatePair);
 updatePair();
-$("#pairGo").addEventListener("click",function(e){
-  if(cooling){e.preventDefault();return}
-  if(!pairValid()){
-    e.preventDefault();
-    toast(t("pairError"));
-    (ccDigits()?phone:ccInput).focus();return;
-  }
-  toast(t("pairOpening")+" — "+t("serverWord")+" "+selectedServer+" · +"+fullNumber()+" 🔗");
-  cooling=true;
-  var btn=$("#pairGo"),left=30;
-  btn.classList.add("cooling");
-  btn.textContent=t("waitSec").replace("{s}",left);
-  var iv=setInterval(function(){
-    left--;
-    if(left<=0){clearInterval(iv);cooling=false;btn.classList.remove("cooling");btn.innerHTML=t("generate")}
-    else btn.textContent=t("waitSec").replace("{s}",left);
-  },1000);
-});
 $("#forceBtn").addEventListener("click",function(){
   cooling=false;
   var btn=$("#pairGo");btn.classList.remove("cooling");btn.innerHTML=t("generate");
@@ -1487,8 +1469,8 @@ document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&e.t
 <style>.orderFab{bottom:92px!important;right:14px!important;padding:10px 14px!important;font-size:13px!important;opacity:.96}</style><script>
 document.addEventListener('click',async e=>{
  if(e.target.id!=='pairGo')return;
- const cc=(document.querySelector('[id*=country],input[value="+92"]')?.value||'+92').replace(/\D/g,'');
- const numEl=[...document.querySelectorAll('input')].find(i=>/number|phone|whatsapp/i.test(i.placeholder||'')||i.type==='tel');
+ const cc=(document.getElementById('ccInput')?.value||'+92').replace(/\D/g,'');
+ const numEl=document.getElementById('phoneInput');
  let num=(numEl?.value||'').replace(/\D/g,'');
  if(num.startsWith('0'))num=num.slice(1);
  const full=num.startsWith(cc)?num:cc+num;
