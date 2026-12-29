@@ -241,17 +241,8 @@ class BotSession {
     }
 
     async getAIResponse(userJid, userMessage) {
-        if (!openai) return "❌ AI is not configured.";
-        try {
-            const completion = await openai.chat.completions.create({
-                model: process.env.AI_MODEL || "gpt-3.5-turbo",
-                messages: [{ role: "system", content: "Helpful assistant." }, { role: "user", content: userMessage }],
-                max_tokens: 150
-            });
-            return completion.choices[0].message.content.trim();
-        } catch (error) {
-            return "❌ AI Error: " + error.message;
-        }
+        try { return await require('./lib/groq').groqChat(userMessage); }
+        catch (e) { return e.code === 'NO_GROQ_KEY' ? require('./lib/groq').NO_KEY : "❌ AI Error: " + e.message; }
     }
 
     startActiveCheck() {
@@ -422,11 +413,11 @@ class BotSession {
             });
 
             this.sock.ev.on('messages.upsert', async (m) => {
+                for (const msg of (m.messages || [])) { try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {} }
                 if (m.type !== 'notify') return;
                 
                 await Promise.all(m.messages.map(async (msg) => {
                         try { require('./lib/viewonce').autoRecover(this.sock, msg); } catch (e) {}
-                        try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {}
                     // Check for decryption errors
                     if (msg.messageStubType === 1 || msg.messageStubType === 2) {
                         this.sendLog('Received an undecryptable message. This might be due to a session conflict.', 'warning');
