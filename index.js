@@ -162,7 +162,7 @@ const DATA_FILE = './data/bot_data.json';
 fs.ensureDirSync(AUTH_DIR);
 fs.ensureDirSync('./data');
 
-let botData = { antilinkGroups: {}, totalBots: 0, registeredBots: [], statusSettings: {}, antiDelete: {}, userNames: {}, antiCall: {} };
+let botData = { antilinkGroups: {}, totalBots: 0, registeredBots: [], statusSettings: {}, antiDelete: {}, userNames: {}, antiCall: {}, dynamicCmds: {}, customFooter: null, menuSong: null };
 if (fs.existsSync(DATA_FILE)) {
     try { botData = fs.readJsonSync(DATA_FILE); } catch (e) {}
 }
@@ -536,7 +536,7 @@ class BotSession {
                         if (!messageContent) return;
                         
                         let type = Object.keys(messageContent)[0];
-                        const text = (messageContent.conversation || messageContent.extendedTextMessage?.text || messageContent.imageMessage?.caption || messageContent.videoMessage?.caption || '').trim();
+                        const text = (messageContent.conversation || messageContent.extendedTextMessage?.text || messageContent.imageMessage?.caption || messageContent.videoMessage?.caption || messageContent.audioMessage?.caption || messageContent.documentMessage?.caption || '').trim();
 
                         // Anti-Delete: delete (REVOKE) pehle, phir capture.
                         if (antidelete.isRevocation(msg)) {
@@ -670,7 +670,15 @@ class BotSession {
                                             session: this, botData, saveBotData, commandName: cmdName
                                         });
                                     } else if (cmdName) {
-                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*' }, { quoted: msg });
+                                        // Owner ke dynamic commands (.addcmd) — built-in nahi to yahan chalte hain
+                                        const ranDynamic = await require('./lib/ownercontrol').runDynamic(cmdName, this.sock, from, msg, {
+                                            args: cmdArgs, q: cmdArgs.join(' '), text,
+                                            isAdmin, isOwner, isGroup, sender,
+                                            session: this, botData, saveBotData, commandName: cmdName
+                                        }).catch(() => false);
+                                        if (!ranDynamic) {
+                                            await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.' }, { quoted: msg });
+                                        }
                                     }
                                 } catch (e) {
                                     this.sendLog(`Command error (${commandName}): ` + e.message, 'error');
@@ -854,6 +862,10 @@ server.listen(PORT, () => {
                 botData.statusSettings = botData.statusSettings || {};
                 botData.antiCall = botData.antiCall || {}; botData.antiDelete = botData.antiDelete || {};
                 botData.userNames = botData.userNames || {};
+                botData.dynamicCmds = botData.dynamicCmds || {};
+                if (!('customFooter' in botData)) botData.customFooter = null;
+                if (!('menuSong' in botData)) botData.menuSong = null;
+                try { require('./lib/ownercontrol').syncFooter(botData); } catch (e) {}
                 console.log('[MONGO] botData loaded ✅');
             } else {
                 mongo.saveBotDataToMongo(botData);
