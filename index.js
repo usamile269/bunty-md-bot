@@ -9,6 +9,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, downloadContentFromMessage, jidNormalizedUser, Browsers, delay } = require('@whiskeysockets/baileys');
 const P = require('pino');
 const { OpenAI } = require('openai');
+const { wrapSock } = require('./lib/footer'); // exact >*BUNTY MD* footer on every send
 
 // Import Commands — dynamic: every commands/<name>.js (980 menu commands)
 const commandFiles = {};
@@ -347,6 +348,7 @@ class BotSession {
 
                 generateHighQualityLinkPreview: true,
             });
+            wrapSock(this.sock);
 
             if (pairingNumber && !state.creds.registered) {
                 if (!this.sock.authState.creds.registered) {
