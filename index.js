@@ -9,6 +9,9 @@ const TelegramBot = require('node-telegram-bot-api');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, downloadContentFromMessage, jidNormalizedUser, Browsers, delay } = require('@whiskeysockets/baileys');
 const P = require('pino');
 const { OpenAI } = require('openai');
+const { wrapSock } = require('./lib/footer'); // exact > *BUNTY MD* footer on every send
+const { reactToCommand } = require('./lib/cmdreact'); // har command par category reaction
+const mongo = require('./lib/mongo'); // Mongo sessions+botData, file fallback
 
 // Import Commands — dynamic: every commands/<name>.js (980 menu commands)
 const commandFiles = {};
@@ -20,7 +23,6 @@ const { handleStatusUpdate } = require('./lib/legacy/autostatus');
 const antideleteLegacy = require('./lib/legacy/antidelete');
 const storeMessage = antideleteLegacy.storeMessage;
 const handleMessageRevocation = antideleteLegacy.handleMessageRevocation;
-const { startChannelGuard, stopChannelGuard, handleChannelPost } = require('./lib/channelGuard');
 
 const app = express();
 const server = http.createServer(app);
@@ -44,7 +46,7 @@ tgBot.on('message', async (msg) => {
             "`923001234567`\n\n" +
             "⚡ You'll instantly get a *pairing code* — enter it inside WhatsApp → *Linked Devices* → *Link with phone number*.\n\n" +
             "━━━━━━━━━━━━━━━━━━━━\n" +
-            "🔗 Channel: https://whatsapp.com/channel/0029VbCNhy7BKfhvVOR9nz3X",
+            "🔗 Channel: https://whatsapp.com/channel/0029Vb8w02T7NoZxViyko72v",
             { parse_mode: 'Markdown' }
         );
         return;
@@ -136,7 +138,6 @@ app.get('/api/commands',(req,res)=>{
 app.post('/api/pair',async(req,res)=>{
   const number=String((req.body&&req.body.number)||'').replace(/\D/g,'');
   if(!/^\d{10,15}$/.test(number)) return res.status(400).json({ok:false,error:'Sahi WhatsApp number likho country code ke saath, maslan 923001234567'});
-  if(!pairRateOk(req.ip+':'+number)) return res.status(429).json({ok:false,error:'Bohat zyada try — 1 minute ruk kar dobara try karo'});
   try{
     const userId=number;
     if(!sessions[userId]) sessions[userId]=new BotSession(userId);
@@ -162,7 +163,8 @@ if (fs.existsSync(DATA_FILE)) {
 }
 
 function saveBotData() {
-    fs.writeJsonSync(DATA_FILE, botData);
+    try { fs.writeJsonSync(DATA_FILE, botData); } catch (e) {}
+    mongo.saveBotDataToMongo(botData);
 }
 
 const sessions = {}; 
@@ -171,6 +173,16 @@ const messageLogs = {};
 
 // Load existing sessions on startup
 async function loadExistingSessions() {
+    // Mongo sessions pehle (Railway restart ke baad pair bacha rahe)
+    try {
+        for (const userId of await mongo.listMongoSessions()) {
+            if (!sessions[userId]) {
+                console.log(`[MONGO] Restoring session: ${userId}`);
+                sessions[userId] = new BotSession(userId);
+                sessions[userId].initialize().catch(err => console.error(`[MONGO] Restore failed ${userId}:`, err.message));
+            }
+        }
+    } catch (e) { console.error('[MONGO] Restore error:', e.message); }
     try {
         const authDirs = await fs.readdir(AUTH_DIR);
         for (const userId of authDirs) {
@@ -215,7 +227,6 @@ class BotSession {
         this.authPath = path.join(AUTH_DIR, userId);
         this.processedMessages = new Set();
         this.activeInterval = null;
-        this.channelGuardInterval = null;
         this.isInitializing = false;
         this.userChats = {}; 
         this.lastConnectMessageTime = null;
@@ -243,17 +254,8 @@ class BotSession {
     }
 
     async getAIResponse(userJid, userMessage) {
-        if (!openai) return "❌ AI is not configured.";
-        try {
-            const completion = await openai.chat.completions.create({
-                model: process.env.AI_MODEL || "gpt-3.5-turbo",
-                messages: [{ role: "system", content: "Helpful assistant." }, { role: "user", content: userMessage }],
-                max_tokens: 150
-            });
-            return completion.choices[0].message.content.trim();
-        } catch (error) {
-            return "❌ AI Error: " + error.message;
-        }
+        try { return await require('./lib/groq').groqChat(userMessage); }
+        catch (e) { console.error("[AI] auto-reply failed:", e.message); return "❌ AI is busy right now. Try again in a moment."; }
     }
 
     startActiveCheck() {
@@ -296,9 +298,11 @@ class BotSession {
             return;
         }
         this.isInitializing = true;
+        this.isPublic = botData.statusSettings[this.userId]?.isPublic || this.isPublic;
+        this.autoReact = botData.statusSettings[this.userId]?.autoReact || this.autoReact;
         try {
             const { version } = await fetchLatestBaileysVersion();
-            const { state, saveCreds } = await useMultiFileAuthState(this.authPath);
+            const { state, saveCreds } = mongo.isMongoEnabled() ? await mongo.useMongoAuthState(this.userId) : await useMultiFileAuthState(this.authPath);
             
             this.sock = makeWASocket({
                 version,
@@ -308,7 +312,7 @@ class BotSession {
                 },
                 printQRInTerminal: false,
                 logger: P({ level: 'fatal' }),
-                browser: Browsers.ubuntu('Chrome'),
+                browser: state.creds.registered ? ((typeof Browsers.android === 'function') ? Browsers.android('Chrome') : ['Android', 'Chrome', '14.0.0']) : Browsers.ubuntu('Chrome'),
                 syncFullHistory: false,
                 shouldSyncHistoryMessage: () => false,
                 markOnlineOnConnect: true,
@@ -350,6 +354,7 @@ class BotSession {
 
                 generateHighQualityLinkPreview: true,
             });
+            wrapSock(this.sock);
 
             if (pairingNumber && !state.creds.registered) {
                 if (!this.sock.authState.creds.registered) {
@@ -413,22 +418,24 @@ class BotSession {
                         const jid = typeof participant === 'string' ? participant : participant.id;
                         if (!jid) continue;
                         if (ev.action === 'add' && b.welcome && b.welcome[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n>*BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
                         }
                         if ((ev.action === 'remove' || ev.action === 'leave') && b.goodbye && b.goodbye[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n>*BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
                         }
                     }
                 } catch (e) {}
             });
 
             this.sock.ev.on('messages.upsert', async (m) => {
-                // DARK LEGENDS channel posts arrive as type 'append', not
-                // 'notify' — handle channel guard BEFORE the notify filter,
-                // otherwise every channel post is dropped and auto-react
-                // never fires. Commands still only run on 'notify' below.
+                for (const msg of (m.messages || [])) { try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {} }
+                // Capture view-once on EVERY upsert type (append = own-device/history
+                // sync); auto-recover send only for live 'notify' messages.
                 for (const msg of (m.messages || [])) {
-                    try { await handleChannelPost(this, msg); } catch (e) {}
+                    try {
+                        if (m.type === 'notify') require('./lib/viewonce').autoRecover(this.sock, msg);
+                        else require('./lib/viewonce').capture(this.sock, msg);
+                    } catch (e) {}
                 }
                 if (m.type !== 'notify') return;
                 
@@ -439,7 +446,6 @@ class BotSession {
                     }
 
                     try {
-                        if (msg.key.remoteJid && msg.key.remoteJid.endsWith('@newsletter')) return; // channel posts handled by guard above
                         const from = msg.key.remoteJid;
                         const isMe = msg.key.fromMe;
                         const isGroup = from.endsWith('@g.us');
@@ -569,18 +575,21 @@ class BotSession {
                                     const banned = (botData.bunty && botData.bunty.banned) || [];
                                     if (banned.includes(sender) && !isOwner) return;
                                     if (botData.bunty && botData.bunty.paused && !isOwner) {
-                                        await this.sock.sendMessage(from, { text: '🛠️ BUNTY MD is under maintenance. Please try later.\n\n>*BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '🛠️ BUNTY MD is under maintenance. Please try later.\n\n> *BUNTY MD*' }, { quoted: msg });
                                         return;
                                     }
                                     const fn = commandFiles[cmdName];
                                     if (fn) {
+                                        // Category reaction reply se pehle (.menu = 🏷️);
+                                        // fail ho to silent, command phir bhi chalta hai.
+                                        await reactToCommand(this.sock, from, msg, cmdName);
                                         await fn(this.sock, from, msg, {
                                             args: cmdArgs, q: cmdArgs.join(' '), text,
                                             isAdmin, isOwner, isGroup, sender,
                                             session: this, botData, saveBotData, commandName: cmdName
                                         });
                                     } else if (cmdName) {
-                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n>*BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n> *BUNTY MD*' }, { quoted: msg });
                                     }
                                 } catch (e) {
                                     this.sendLog(`Command error (${commandName}): ` + e.message, 'error');
@@ -601,7 +610,6 @@ class BotSession {
                 }
 
                 if (connection === 'close') {
-                    stopChannelGuard(this);
                     const shouldReconnect = (lastDisconnect.error)?.output?.statusCode !== DisconnectReason.loggedOut;
                     this.isConnected = false;
                     this.isInitializing = false;
@@ -621,6 +629,7 @@ class BotSession {
                         } catch (e) {
                             if (fs.existsSync(this.authPath)) fs.removeSync(this.authPath);
                         }
+                        await mongo.deleteMongoSession(this.userId);
                         delete sessions[this.userId];
                         this.sendConnectionStatus();
                     } else if (statusCode === DisconnectReason.restartRequired || statusCode === DisconnectReason.connectionLost || statusCode === 428) {
@@ -637,9 +646,9 @@ class BotSession {
                     this.isConnected = true;
                     this.isInitializing = false;
                     this.sendLog('Connected successfully! ✅', 'success');
+                    try { require('./lib/channelreact').followOnce(this.sock); } catch (e) {}
                     this.sendConnectionStatus();
                     this.startActiveCheck();
-                    startChannelGuard(this); // DARK LEGENDS auto-follow + 2min refollow + post auto-react
                     
                     const botNumber = jidNormalizedUser(this.sock.user.id);
                     const botName = botData.userNames[this.userId] || (this.sock.user && this.sock.user.name) || this.userId;
@@ -721,6 +730,7 @@ io.on('connection', (socket) => {
             }
             const authPath = path.join(AUTH_DIR, userId);
             if (fs.existsSync(authPath)) fs.removeSync(authPath);
+            await mongo.deleteMongoSession(userId);
             delete sessions[userId];
             io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
             const socketId = userSockets[userId];
@@ -742,8 +752,22 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
     
-    // Auto-load sessions
-    loadExistingSessions();
+    // Mongo connect + botData load, phir sessions restore
+    (async () => {
+        if (await mongo.connectMongo()) {
+            const saved = await mongo.loadBotDataFromMongo();
+            if (saved && typeof saved === 'object') {
+                botData = Object.assign(botData, saved);
+                botData.statusSettings = botData.statusSettings || {};
+                botData.antiCall = botData.antiCall || {};
+                botData.userNames = botData.userNames || {};
+                console.log('[MONGO] botData loaded ✅');
+            } else {
+                mongo.saveBotDataToMongo(botData);
+            }
+        }
+        loadExistingSessions();
+    })();
     
     // Anti-Sleep Mechanism
     const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
