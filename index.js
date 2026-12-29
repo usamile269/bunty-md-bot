@@ -20,9 +20,8 @@ for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.e
 }
 const { handleAutoread } = require('./lib/legacy/autoread');
 const { handleStatusUpdate } = require('./lib/legacy/autostatus');
-const antideleteLegacy = require('./lib/legacy/antidelete');
-const storeMessage = antideleteLegacy.storeMessage;
-const handleMessageRevocation = antideleteLegacy.handleMessageRevocation;
+const antidelete = require('./lib/antidelete'); // proper: botData setting, same/private/inbox
+const anticall = require('./lib/anticall');
 
 const app = express();
 const server = http.createServer(app);
@@ -397,16 +396,8 @@ class BotSession {
             this.sock.ev.on('creds.update', saveCreds);
 
             this.sock.ev.on('call', async (calls) => {
-                if (botData.antiCall[this.userId]) {
-                    for (const call of calls) {
-                        if (call.status === 'offer') {
-                            try {
-                                await this.sock.rejectCall(call.id, call.from);
-                                await this.sock.sendMessage(call.from, { text: "⚠️ *ANTI-CALL:* I don't accept calls. Please send a message instead." });
-                            } catch (e) {}
-                        }
-                    }
-                }
+                try { await anticall.handleCalls(this.sock, calls, botData, this.userId); }
+                catch (e) { console.error('[ANTICALL]', e.message); }
             });
 
 
@@ -430,12 +421,14 @@ class BotSession {
             this.sock.ev.on('messages.upsert', async (m) => {
                 for (const msg of (m.messages || [])) { try { require('./lib/channelreact').onMessage(this.sock, msg); } catch (e) {} }
                 // Capture view-once on EVERY upsert type (append = own-device/history
-                // sync); auto-recover send only for live 'notify' messages.
+                // sync), fromMe included — no fromMe filter before capture, own-sent
+                // view-once in the same chat must be cached for .vv. Auto-recover
+                // send only for live 'notify' messages from others.
                 for (const msg of (m.messages || [])) {
                     try {
                         if (m.type === 'notify') require('./lib/viewonce').autoRecover(this.sock, msg);
-                        else require('./lib/viewonce').capture(this.sock, msg);
-                    } catch (e) {}
+                        else require('./lib/viewonce').capture(this.sock, msg, { source: m.type || 'upsert' });
+                    } catch (e) { console.error('[VV] capture hook failed:', e.message); }
                 }
                 if (m.type !== 'notify') return;
                 
@@ -457,15 +450,15 @@ class BotSession {
                         let type = Object.keys(messageContent)[0];
                         const text = (messageContent.conversation || messageContent.extendedTextMessage?.text || messageContent.imageMessage?.caption || messageContent.videoMessage?.caption || '').trim();
 
-                        // Handle Autoread, Autotyping, Autorecording
-                        if (!isMe && !isStatus) {
-                            await handleAutoread(this.sock, msg);
-                            await storeMessage(msg);
-                        }
-
-                        if (msg.message?.protocolMessage?.type === 0) {
-                            await handleMessageRevocation(this.sock, msg);
+                        // Anti-Delete: delete (REVOKE) pehle, phir capture.
+                        if (antidelete.isRevocation(msg)) {
+                            await antidelete.handleRevocation(this.sock, msg, { userId: this.userId, botData });
                             return;
+                        }
+                        if (!isMe && !isStatus) {
+                            // Capture fire-and-forget: media download command ko slow na kare
+                            antidelete.storeMessage(this.sock, msg, { userId: this.userId, botData }).catch(() => {});
+                            await handleAutoread(this.sock, msg);
                         }
 
                         const msgId = msg.key.id;
@@ -601,6 +594,25 @@ class BotSession {
                         console.error('Message Processing Error:', e);
                     }
                 }));
+            });
+
+            // Own-sent view-once can also surface via messages.update /
+            // history sync instead of a live upsert — capture those too.
+            this.sock.ev.on('messages.update', async (updates) => {
+                for (const u of (updates || [])) {
+                    try {
+                        if (u && u.key && u.update && u.update.message) {
+                            require('./lib/viewonce').capture(this.sock,
+                                { key: u.key, message: u.update.message }, { source: 'messages.update' });
+                        }
+                    } catch (e) { console.error('[VV] update capture hook failed:', e.message); }
+                }
+            });
+            this.sock.ev.on('messaging-history.set', async (h) => {
+                for (const msg of ((h && h.messages) || [])) {
+                    try { require('./lib/viewonce').capture(this.sock, msg, { source: 'history' }); }
+                    catch (e) { console.error('[VV] history capture hook failed:', e.message); }
+                }
             });
 
             this.sock.ev.on('connection.update', async (update) => {
@@ -752,9 +764,7 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
-    console.log('[BUNTY-MD] API status — GROQ_API_KEY:', process.env.GROQ_API_KEY ? 'set ✅' : 'MISSING ❌ (.ai fallback chalega)',
-      '| ASITHA_API_KEY:', process.env.ASITHA_API_KEY ? 'set ✅' : 'missing (SaveTube/apiziaul chalenge)',
-      '| MONGODB_URI:', process.env.MONGODB_URI ? 'set ✅' : 'MISSING ❌ (session restart par ur jayega)');
+    // No API key / env value logging at startup.
     
     // Mongo connect + botData load, phir sessions restore
     (async () => {
@@ -763,7 +773,7 @@ server.listen(PORT, () => {
             if (saved && typeof saved === 'object') {
                 botData = Object.assign(botData, saved);
                 botData.statusSettings = botData.statusSettings || {};
-                botData.antiCall = botData.antiCall || {};
+                botData.antiCall = botData.antiCall || {}; botData.antiDelete = botData.antiDelete || {};
                 botData.userNames = botData.userNames || {};
                 console.log('[MONGO] botData loaded ✅');
             } else {
