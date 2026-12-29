@@ -1,7 +1,7 @@
-# BUNTY MD — WhatsApp Bot
+# ALI KING MD — WhatsApp Bot
 
 980 menu commands across utility, anime, owner, group, download, general, settings, tools, image, audio, sticker, fun, games, love, emotions, islamic, system, search and AI categories.
-Footer on replies: `>*BUNTY MD*`
+Footer on replies: `> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*`
 
 ## Run
 ```bash

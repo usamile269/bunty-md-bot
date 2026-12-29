@@ -9,7 +9,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, downloadContentFromMessage, jidNormalizedUser, Browsers, delay } = require('@whiskeysockets/baileys');
 const P = require('pino');
 const { OpenAI } = require('openai');
-const { wrapSock } = require('./lib/footer'); // exact > *BUNTY MD* footer on every send
+const { wrapSock } = require('./lib/footer'); // exact > *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷* footer on every send
 const { reactToCommand } = require('./lib/cmdreact'); // har command par category reaction
 const mongo = require('./lib/mongo'); // Mongo sessions+botData, file fallback
 
@@ -29,7 +29,7 @@ const server = http.createServer(app);
 // Telegram Bot Setup
 const tgToken = process.env.TELEGRAM_BOT_TOKEN || "";
 const tgBot = tgToken ? new TelegramBot(tgToken, { polling: true }) : { on(){}, sendMessage: async()=>{}, sendPhoto: async()=>{} };
-if (!tgToken) console.log('[BUNTY-MD] Telegram off hai — web pair use karo: /api/pair');
+if (!tgToken) console.log('[ALI KING MD] Telegram off hai — web pair use karo: /api/pair');
 
 tgBot.on('message', async (msg) => {
     const chatId = msg.chat.id;
@@ -103,7 +103,7 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// ---- BUNTY MD web pair API (buntymd.vercel.app se pair) ----
+// ---- ALI KING MD web pair API (buntymd.vercel.app se pair) ----
 const ALLOWED_ORIGINS = ['https://buntymd.vercel.app','http://localhost:3000','http://127.0.0.1:3000','http://localhost:3456'];
 app.use((req,res,next)=>{
   const o=req.headers.origin;
@@ -127,7 +127,7 @@ function commandList(){
 }
 app.get('/api/status',(req,res)=>{
   const cmds=commandList();
-  res.json({ok:true,bot:'BUNTY-MD',totalActive:Object.values(sessions).filter(s=>s.isConnected).length,commands:cmds.length,webPair:true});
+  res.json({ok:true,bot:'ALI KING MD',totalActive:Object.values(sessions).filter(s=>s.isConnected).length,commands:cmds.length,webPair:true});
 });
 app.get('/api/commands',(req,res)=>{
   const cmds=commandList();
@@ -485,10 +485,10 @@ class BotSession {
                         const jid = typeof participant === 'string' ? participant : participant.id;
                         if (!jid) continue;
                         if (ev.action === 'add' && b.welcome && b.welcome[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.welcome[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*', mentions: [jid] });
                         }
                         if ((ev.action === 'remove' || ev.action === 'leave') && b.goodbye && b.goodbye[ev.id]) {
-                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *BUNTY MD*', mentions: [jid] });
+                            await this.sock.sendMessage(ev.id, { text: b.goodbye[ev.id].replace('@user', '@' + jid.split('@')[0]) + '\n\n> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*', mentions: [jid] });
                         }
                     }
                 } catch (e) {}
@@ -655,7 +655,7 @@ class BotSession {
                                     const banned = (botData.bunty && botData.bunty.banned) || [];
                                     if (banned.includes(sender) && !isOwner) return;
                                     if (botData.bunty && botData.bunty.paused && !isOwner) {
-                                        await this.sock.sendMessage(from, { text: '🛠️ BUNTY MD is under maintenance. Please try later.\n\n> *BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '🛠️ ALI KING MD is under maintenance. Please try later.\n\n> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*' }, { quoted: msg });
                                         return;
                                     }
                                     const fn = commandFiles[cmdName];
@@ -669,7 +669,7 @@ class BotSession {
                                             session: this, botData, saveBotData, commandName: cmdName
                                         });
                                     } else if (cmdName) {
-                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n> *BUNTY MD*' }, { quoted: msg });
+                                        await this.sock.sendMessage(from, { text: '❌ Unknown command: .' + cmdName + '\nType .menu to see all commands.\n\n> *𝐴𝐿𝐼 𝐾𝐼𝑁𝐺 𝑀𝐷*' }, { quoted: msg });
                                     }
                                 } catch (e) {
                                     this.sendLog(`Command error (${commandName}): ` + e.message, 'error');
