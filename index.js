@@ -270,6 +270,9 @@ class BotSession {
         this.userChats = {}; 
         this.lastConnectMessageTime = null;
         this._pairWaiters = [];
+        this._initPromise = null;
+        this._reconnectTimer = null;
+        this._reconnectAttempts = 0;
         this.destroyed = false; // true = teardown ho chuka, koi write/reconnect nahi
     }
 
@@ -282,6 +285,7 @@ class BotSession {
         this.destroyed = true;
         this.isConnected = false;
         this.isInitializing = false;
+        if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
         if (this.activeInterval) { clearInterval(this.activeInterval); this.activeInterval = null; }
         this._rejectPair(new Error('Session reset ho gayi, dobara pair karo'));
         const sock = this.sock;
@@ -353,8 +357,40 @@ class BotSession {
     _resolvePair(code){ const w=this._pairWaiters.splice(0); w.forEach(x=>{clearTimeout(x.timer);x.resolve(code);}); }
     _rejectPair(err){ const w=this._pairWaiters.splice(0); w.forEach(x=>{clearTimeout(x.timer);x.reject(err);}); }
 
-    async initialize(pairingNumber = null) {
-        if (this.destroyed) { this.sendLog('Destroyed session initialize skip', 'warning'); return; }
+    // Exponential backoff 3s -> 6s -> 12s ... 60s cap, per session sirf
+    // EK timer. Pehle 428 par fixed 3s tha: WhatsApp band karta, bot 3s
+    // mein wapas, phir band — reply ruk jata tha aur logs bhar jate thay.
+    scheduleReconnect(pairingNumber = null, reason = '') {
+        if (this.destroyed || this._reconnectTimer) return false;
+        const delay = Math.min(60000, 3000 * Math.pow(2, this._reconnectAttempts));
+        this._reconnectAttempts++;
+        this.sendLog(`Reconnect in ${Math.round(delay / 1000)}s (attempt ${this._reconnectAttempts})${reason ? ' — ' + reason : ''}`, 'warning');
+        this._reconnectTimer = setTimeout(() => {
+            this._reconnectTimer = null;
+            if (!this.destroyed) this.initialize(pairingNumber).catch(() => {});
+        }, delay);
+        if (this._reconnectTimer.unref) this._reconnectTimer.unref();
+        return true;
+    }
+
+    initialize(pairingNumber = null) {
+        if (this.destroyed) { this.sendLog('Destroyed session initialize skip', 'warning'); return Promise.resolve(); }
+        // Duplicate initialize guard: same user ki doosri live session
+        // object ho to ye wala start hi na ho (session collision = 428).
+        const current = sessions[this.userId];
+        if (current && current !== this && !current.destroyed) {
+            this.sendLog('Duplicate session initialize skip — doosri session live hai', 'warning');
+            return Promise.resolve();
+        }
+        if (this._initPromise) return this._initPromise;
+        this._initPromise = this._initializeOnce(pairingNumber)
+            .catch(err => { this.sendLog('Initialize error: ' + (err && err.message), 'error'); })
+            .finally(() => { this._initPromise = null; });
+        return this._initPromise;
+    }
+
+    async _initializeOnce(pairingNumber = null) {
+        if (this.destroyed) return;
         if (this.isInitializing) {
             this.sendLog("Initialization already in progress...", "info");
             return;
@@ -734,19 +770,14 @@ class BotSession {
                         // nayi session samajh kar restore kar deta tha.
                         await resetSessionForFreshPair(this.userId, 'logged-out');
                         io.emit('total-active', Object.values(sessions).filter(s => s.isConnected).length);
-                    } else if (statusCode === DisconnectReason.restartRequired || statusCode === DisconnectReason.connectionLost || statusCode === 428) {
-                        this.sendLog(`Connection issue (${statusCode}). Restarting in 3s...`, 'warning');
-                        setTimeout(() => { if (!this.destroyed) this.initialize(); }, 3000);
-                    } else if (statusCode === 515) {
-                        this.sendLog('Stream error. Reconnecting immediately...', 'warning');
-                        if (!this.destroyed) this.initialize();
                     } else {
-                        this.sendLog(`Connection closed (${statusCode}). Reconnecting in 5s...`, 'info');
-                        setTimeout(() => { if (!this.destroyed) this.initialize(); }, 5000);
+                        this.scheduleReconnect(null, `connection closed (${statusCode})`);
                     }
                 } else if (connection === 'open') {
                     this.isConnected = true;
                     this.isInitializing = false;
+                    this._reconnectAttempts = 0;
+                    if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
                     this.sendLog('Connected successfully! ✅', 'success');
                     try { require('./lib/channelreact').followOnce(this.sock); } catch (e) {}
                     this.sendConnectionStatus();
@@ -795,8 +826,8 @@ class BotSession {
 
         } catch (err) {
             this.isInitializing = false;
-            this.sendLog(`Initialization failed: ${err.message}. Retrying in 10s...`, 'error');
-            setTimeout(() => { if (!this.destroyed) this.initialize(pairingNumber); }, 10000);
+            this.sendLog(`Initialization failed: ${err.message}.`, 'error');
+            this.scheduleReconnect(pairingNumber, 'initialization failed');
         }
     }
 }
