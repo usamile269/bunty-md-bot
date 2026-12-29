@@ -22,6 +22,7 @@ const { handleAutoread } = require('./lib/legacy/autoread');
 const { handleStatusUpdate } = require('./lib/legacy/autostatus');
 const antidelete = require('./lib/antidelete'); // proper: botData setting, same/private/inbox
 const anticall = require('./lib/anticall');
+const { CHANNEL_LINK } = require('./lib/channelreact');
 
 const app = express();
 const server = http.createServer(app);
@@ -45,7 +46,7 @@ tgBot.on('message', async (msg) => {
             "`923001234567`\n\n" +
             "⚡ You'll instantly get a *pairing code* — enter it inside WhatsApp → *Linked Devices* → *Link with phone number*.\n\n" +
             "━━━━━━━━━━━━━━━━━━━━\n" +
-            "🔗 Channel: https://whatsapp.com/channel/0029Vb8w02T7NoZxViyko72v",
+            "🔗 Channel: " + CHANNEL_LINK,
             { parse_mode: 'Markdown' }
         );
         return;
