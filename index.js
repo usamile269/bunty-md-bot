@@ -105,7 +105,7 @@ app.get('/', (req, res) => {
 });
 
 // ---- ALI KING MD web pair API (buntymd.vercel.app se pair) ----
-const ALLOWED_ORIGINS = ['https://buntymd.vercel.app','http://localhost:3000','http://127.0.0.1:3000','http://localhost:3456'];
+const ALLOWED_ORIGINS = ['https://alimd.vercel.app','https://buntymd.vercel.app','http://localhost:3000','http://127.0.0.1:3000','http://localhost:3456'];
 app.use((req,res,next)=>{
   const o=req.headers.origin;
   if(o && (ALLOWED_ORIGINS.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o))){
