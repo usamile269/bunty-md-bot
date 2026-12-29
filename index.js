@@ -593,6 +593,7 @@ class BotSession {
                                     }
                                 } catch (e) {
                                     this.sendLog(`Command error (${commandName}): ` + e.message, 'error');
+                                    try { await this.sock.sendMessage(from, { text: '❌ .' + commandName + ' abhi nahi chala, thori dair baad dobara try karo.\nType .menu for all commands.' }, { quoted: msg }); } catch (_) {}
                                 }
                             })();
                         }
@@ -751,6 +752,9 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    console.log('[BUNTY-MD] API status — GROQ_API_KEY:', process.env.GROQ_API_KEY ? 'set ✅' : 'MISSING ❌ (.ai fallback chalega)',
+      '| ASITHA_API_KEY:', process.env.ASITHA_API_KEY ? 'set ✅' : 'missing (SaveTube/apiziaul chalenge)',
+      '| MONGODB_URI:', process.env.MONGODB_URI ? 'set ✅' : 'MISSING ❌ (session restart par ur jayega)');
     
     // Mongo connect + botData load, phir sessions restore
     (async () => {
